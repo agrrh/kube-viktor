@@ -255,12 +255,19 @@ func TestValidDefaultActionsAccepted(t *testing.T) {
 // right Pod, and the default action is validated the same way as in New.
 func TestClientsetAdapter(t *testing.T) {
 	t.Run("eviction is created with pod metadata", func(t *testing.T) {
-		cs := fake.NewSimpleClientset()
-		log, _ := testLogger()
+		// Seed the Pod: the fake's subresource-create branch GETs the parent
+		// Pod, so without it the eviction fails with NotFound and the test
+		// would silently pass on the error path.
+		pod := makePod("payload-abc", "prod", nil)
+		cs := fake.NewSimpleClientset(pod)
+		log, buf := testLogger()
 		evictor, err := NewFromClientset(cs, "evict", log)
 		require.NoError(t, err)
 
-		evictor.Handle(context.Background(), makePod("payload-abc", "prod", nil))
+		evictor.Handle(context.Background(), pod)
+
+		// The eviction must succeed: no error may be logged.
+		assert.NotContains(t, buf.String(), "Failed to create eviction")
 
 		// Evictions go through the pods/eviction subresource, so the fake
 		// records a create action rather than storing a trackable Eviction.
@@ -276,6 +283,10 @@ func TestClientsetAdapter(t *testing.T) {
 		require.True(t, ok, "expected a *policyv1.Eviction, got %T", createAction.GetObject())
 		assert.Equal(t, "payload-abc", eviction.Name)
 		assert.Equal(t, "prod", eviction.Namespace)
+		// TypeMeta must be set explicitly so the API server can deserialize
+		// the Eviction body (the fake tracker does not require it).
+		assert.Equal(t, "Eviction", eviction.TypeMeta.Kind)
+		assert.Equal(t, "policy/v1", eviction.TypeMeta.APIVersion)
 	})
 
 	t.Run("pod is deleted through the clientset", func(t *testing.T) {
