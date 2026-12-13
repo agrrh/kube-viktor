@@ -244,7 +244,10 @@ func (a *Analyzer) SelectForEviction(ctx context.Context, pod *corev1.Pod) bool 
 
 		a.log.Debug(fmt.Sprintf("Metric value is %v", value))
 
-		if math.IsInf(value, 0) {
+		// Only POSITIVE infinity is special-cased, like the Python original's
+		// value == float("+inf") check: -Inf falls through to the plain
+		// comparison below.
+		if math.IsInf(value, 1) {
 			a.log.Info(fmt.Sprintf("Pod %s/%s has +Inf value, skipping", pod.Namespace, pod.Name))
 			return false
 		}

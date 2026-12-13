@@ -265,6 +265,33 @@ func TestInfSkipped(t *testing.T) {
 	assert.Contains(t, buf.String(), "skipping")
 }
 
+func TestNegativeInfNotSkipped(t *testing.T) {
+	// Review I-1: only POSITIVE infinity is special-cased (Python compared
+	// value == float("+inf")). -Inf is an ordinary number whose ">" check
+	// simply fails, so the later 0.9 still selects the Pod and nothing is
+	// logged about +Inf.
+	srv := newPromServer(t, promResponse("-Inf", "0.9"))
+	var buf bytes.Buffer
+	a := New(srv.address(), "", 0.8, nil, newTestLogger(&buf))
+
+	assert.True(t, a.SelectForEviction(context.Background(), makePod("pod-1", "prod", nil)))
+	assert.NotContains(t, buf.String(), "has +Inf value")
+	assert.Equal(t, 1, srv.queryCount())
+}
+
+func TestNegativeInfOnly(t *testing.T) {
+	// Review I-1: a lone -Inf changes nothing at the HTTP level — the request
+	// is still made and the comparison fails naturally, so the Pod is not
+	// selected and the «has +Inf value» phrase must never be logged.
+	srv := newPromServer(t, promResponse("-Inf"))
+	var buf bytes.Buffer
+	a := New(srv.address(), "", 0.8, nil, newTestLogger(&buf))
+
+	assert.False(t, a.SelectForEviction(context.Background(), makePod("pod-1", "prod", nil)))
+	assert.NotContains(t, buf.String(), "has +Inf value")
+	assert.Equal(t, 1, srv.queryCount())
+}
+
 func TestNaNValue(t *testing.T) {
 	srv := newPromServer(t, promResponse("NaN"))
 	a := New(srv.address(), "", 0.8, nil, newTestLogger(&bytes.Buffer{}))
