@@ -25,15 +25,23 @@ type Config struct {
 	LogLevel              slog.Level
 }
 
-// Load reads the configuration from the environment (os.Getenv) and applies
-// defaults for unset variables.
+// Load reads the configuration from the environment and applies defaults for
+// unset variables. For the four parsed settings (APP_LOOP_DELAY,
+// APP_PROM_QUERY_THRESHOLD, APP_LABELS_SELECTOR,
+// APP_TRUSTED_QUERY_OVERRIDES) a present-but-empty value is a fatal parse
+// error — the Python original's int()/float()/json.loads() crashed on an
+// empty string — while every other variable keeps the "empty equals
+// unset/default" behavior.
 func Load() (*Config, error) {
 	cfg := &Config{}
 
 	cfg.RunOnce = isTruthy(os.Getenv("APP_RUN_ONCE"))
 
 	cfg.LoopDelaySeconds = 15
-	if v := os.Getenv("APP_LOOP_DELAY"); v != "" {
+	if v, ok := os.LookupEnv("APP_LOOP_DELAY"); ok {
+		if v == "" {
+			return nil, fmt.Errorf("APP_LOOP_DELAY: must be a valid integer, got empty string")
+		}
 		n, err := strconv.Atoi(v)
 		if err != nil {
 			return nil, fmt.Errorf("APP_LOOP_DELAY: %w", err)
@@ -47,7 +55,10 @@ func Load() (*Config, error) {
 	cfg.KubeconfigFile = os.Getenv("APP_KUBECONFIG_FILE")
 
 	cfg.LabelsSelector = map[string]any{}
-	if v := os.Getenv("APP_LABELS_SELECTOR"); v != "" {
+	if v, ok := os.LookupEnv("APP_LABELS_SELECTOR"); ok {
+		if v == "" {
+			return nil, fmt.Errorf("APP_LABELS_SELECTOR: must be a JSON object, got empty string")
+		}
 		if err := json.Unmarshal([]byte(v), &cfg.LabelsSelector); err != nil {
 			return nil, fmt.Errorf("APP_LABELS_SELECTOR: %w", err)
 		}
@@ -71,7 +82,10 @@ func Load() (*Config, error) {
 	cfg.PromQuery = os.Getenv("APP_PROM_QUERY")
 
 	cfg.PromQueryThreshold = 0.8
-	if v := os.Getenv("APP_PROM_QUERY_THRESHOLD"); v != "" {
+	if v, ok := os.LookupEnv("APP_PROM_QUERY_THRESHOLD"); ok {
+		if v == "" {
+			return nil, fmt.Errorf("APP_PROM_QUERY_THRESHOLD: must be a valid number, got empty string")
+		}
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil {
 			return nil, fmt.Errorf("APP_PROM_QUERY_THRESHOLD: %w", err)
@@ -80,7 +94,10 @@ func Load() (*Config, error) {
 	}
 
 	cfg.TrustedQueryOverrides = []any{}
-	if v := os.Getenv("APP_TRUSTED_QUERY_OVERRIDES"); v != "" {
+	if v, ok := os.LookupEnv("APP_TRUSTED_QUERY_OVERRIDES"); ok {
+		if v == "" {
+			return nil, fmt.Errorf("APP_TRUSTED_QUERY_OVERRIDES: must be a JSON array, got empty string")
+		}
 		if err := json.Unmarshal([]byte(v), &cfg.TrustedQueryOverrides); err != nil {
 			return nil, fmt.Errorf("APP_TRUSTED_QUERY_OVERRIDES: %w", err)
 		}

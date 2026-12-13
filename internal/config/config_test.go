@@ -10,15 +10,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// clearAppEnv blanks every APP_* environment variable for the duration of
-// the test (restored automatically by t.Setenv), so cases stay independent
-// even when the developer shell exports APP_* variables.
+// clearAppEnv unsets every APP_* environment variable for the duration of
+// the test, restoring the prior values via t.Cleanup. Under the
+// present-but-empty-is-an-error semantics for the parsed settings, blanking
+// with t.Setenv(name, "") would itself be a parse error, so the variables
+// must be genuinely unset; tests stay independent even when the developer
+// shell exports APP_* variables.
 func clearAppEnv(t *testing.T) {
 	t.Helper()
 	for _, kv := range os.Environ() {
-		name, _, ok := strings.Cut(kv, "=")
-		if ok && strings.HasPrefix(name, "APP_") {
-			t.Setenv(name, "")
+		name, value, ok := strings.Cut(kv, "=")
+		if !ok || !strings.HasPrefix(name, "APP_") {
+			continue
+		}
+		t.Cleanup(func() {
+			if err := os.Setenv(name, value); err != nil {
+				t.Errorf("restoring %s: %v", name, err)
+			}
+		})
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatalf("unsetting %s: %v", name, err)
 		}
 	}
 }
@@ -115,6 +126,13 @@ func TestLoadErrors(t *testing.T) {
 		{"labels selector valid json but not an object", "APP_LABELS_SELECTOR", "[1,2]"},
 		{"labels selector json null", "APP_LABELS_SELECTOR", "null"},
 		{"trusted query overrides invalid json", "APP_TRUSTED_QUERY_OVERRIDES", "notjson"},
+		// Review M-1: present-but-empty is a parse error for the four parsed
+		// settings — the Python original's int()/float()/json.loads() crashed
+		// on an empty string, and the spec mandates a fatal exit.
+		{"loop delay empty", "APP_LOOP_DELAY", ""},
+		{"threshold empty", "APP_PROM_QUERY_THRESHOLD", ""},
+		{"labels selector empty", "APP_LABELS_SELECTOR", ""},
+		{"trusted query overrides empty", "APP_TRUSTED_QUERY_OVERRIDES", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,6 +141,9 @@ func TestLoadErrors(t *testing.T) {
 
 			_, err := Load()
 			require.Error(t, err)
+			// Every error names the offending variable, per the file's
+			// wrapping convention.
+			assert.Contains(t, err.Error(), tt.env)
 		})
 	}
 }
