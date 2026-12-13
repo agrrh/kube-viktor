@@ -19,6 +19,7 @@ class Controller(object):
         prom_address="http://prometheus.metrics.svc:9090/api/v1/query",
         prom_query=False,
         prom_query_threshold=0.8,
+        trusted_query_overrides=None,
     ):
         super(Controller, self).__init__()
 
@@ -30,6 +31,7 @@ class Controller(object):
         self.prom_address = prom_address
         self.prom_query = prom_query
         self.prom_query_threshold = prom_query_threshold
+        self.trusted_query_overrides = trusted_query_overrides
 
     @Timer(name="Loop body", text="{name} took {:.2f}s to complete", logger=logging.warning)
     def loop_body(self, pod_selector, pod_analyzer, pod_evictor):
@@ -56,7 +58,10 @@ class Controller(object):
 
         pod_selector = PodSelector(kube_api=kube_api)
         pod_analyzer = PodMetricsAnalyzer(
-            prom_address=self.prom_address, prom_query=self.prom_query, prom_query_threshold=self.prom_query_threshold
+            prom_address=self.prom_address,
+            prom_query=self.prom_query,
+            prom_query_threshold=self.prom_query_threshold,
+            trusted_query_overrides=self.trusted_query_overrides,
         )
         pod_evictor = PodEvictor(kube_api=kube_api, default_action=self.handle_action)
 

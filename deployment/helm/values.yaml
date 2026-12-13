@@ -31,6 +31,11 @@ app:
   # Perform action on this usage / limit ration
   promQueryThreshold: "0.8"
 
+  # Should be valid json list of namespace/pod patterns (both parts are regexes),
+  # only matching Pods are allowed to override metric query via annotation, e.g.
+  # ["my-namespace/my-pod", "my-namespace-0[1-9]/(pod-.+)"]
+  trustedQueryOverrides: "[]"
+
 # Not able to work in >1 replicas yet
 replicaCount: 1
 

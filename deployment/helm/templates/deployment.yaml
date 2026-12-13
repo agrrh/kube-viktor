@@ -63,6 +63,9 @@ spec:
             - name: APP_PROM_QUERY_THRESHOLD
               value: {{ .Values.app.promQueryThreshold | quote }}
 
+            - name: APP_TRUSTED_QUERY_OVERRIDES
+              value: {{ .Values.app.trustedQueryOverrides | quote }}
+
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
 

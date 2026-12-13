@@ -47,4 +47,16 @@ metadata:
 
 The query is formatted the same way as `APP_PROM_QUERY`: `{name}` and `{namespace}` are replaced with Pod values, so PromQL curly braces must be escaped as `{{` and `}}`.
 
+For security reasons, the annotation is honored only for Pods listed as trusted on the controller side via `APP_TRUSTED_QUERY_OVERRIDES`. It should be a json list of `namespace/pod` patterns, where both parts are regular expressions matched as full matches:
+
+- `namespace/pod` — exact match
+- `namespace/(pod-.+)` — regex for the Pod name
+- `(namespace-0[1-9])/(pod-.+)` — regexes for both namespace and Pod name
+
+```
+APP_TRUSTED_QUERY_OVERRIDES='["my-namespace/my-pod", "(my-namespace-0[1-9])/(pod-.+)"]'
+```
+
+The default is an empty list, so no Pod can override the query; annotations on untrusted Pods are ignored with a warning in logs.
+
 Also, read more about possible [handle actions](./handle-actions.md).
