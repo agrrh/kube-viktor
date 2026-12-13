@@ -226,6 +226,9 @@ func TestRunOnceSingleIteration(t *testing.T) {
 	assert.Equal(t, []*corev1.Pod{makePod("a")}, evictor.handled)
 	assert.True(t, findRecord(handler.snapshot(), slog.LevelError, "Requested single run, stopping"),
 		"expected an Error record about the single run stopping")
+	for _, r := range handler.snapshot() {
+		assert.NotContains(t, r.msg, "Loop delay, sleeping for", "the run_once path must not log a sleep delay")
+	}
 }
 
 func TestRunOnceWithNoPods(t *testing.T) {
@@ -260,6 +263,22 @@ func TestRunRepeatsUntilCtxDone(t *testing.T) {
 	runWithTimeout(t, c, ctx, 5*time.Second)
 
 	assert.Equal(t, 2, selector.suitableNum, "Run must stop as soon as the context is cancelled")
+}
+
+func TestRunLogsLoopDelaySleep(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	selector := &fakeSelector{pods: []*corev1.Pod{makePod("a")}}
+	selector.onSuitable = cancel // cancel mid-first-iteration, like TestRunRepeatsUntilCtxDone
+
+	log, handler := newTestLogger()
+	c := New(selector, fakeAnalyzer{}, &fakeEvictor{}, 10*time.Millisecond, false, log)
+
+	runWithTimeout(t, c, ctx, 5*time.Second)
+
+	assert.True(t, findRecord(handler.snapshot(), slog.LevelInfo, "Loop delay, sleeping for 0.01s"),
+		"expected an Info record with the loop delay sleep phrase and the configured delay")
 }
 
 func TestRunCallsWaitReadyWithLoopDelay(t *testing.T) {

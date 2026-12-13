@@ -96,6 +96,10 @@ func (c *Controller) Run(ctx context.Context) {
 			return
 		}
 
+		// Python logs the delay right before sleeping; %gs keeps the phrase's
+		// seconds semantics for any loopDelay (15s → "15s", like Python).
+		c.log.Info(fmt.Sprintf("Loop delay, sleeping for %gs", c.loopDelay.Seconds()))
+
 		timer := time.NewTimer(c.loopDelay)
 		select {
 		case <-timer.C:
