@@ -62,6 +62,12 @@ spec:
             - name: APP_PROM_QUERY_THRESHOLD
               value: "0.8"  # Perform action on this usage / limit ration
 
+            # Should be valid json list of namespace/pod patterns (both parts are regexes),
+            # only matching Pods are allowed to override metric query via annotation, e.g.
+            # ["my-namespace/my-pod", "my-namespace-0[1-9]/(pod-.+)"]
+            - name: APP_TRUSTED_QUERY_OVERRIDES
+              value: "[]"
+
           resources:
             requests:
               memory: "128Mi"
