@@ -7,7 +7,8 @@ from controller import Controller
 
 if __name__ == "__main__":
     # TODO Use argparse/fire/... lib here
-    run_once = os.environ.get("APP_RUN_ONCE", False)
+    truthy_values = ("1", "yes", "true", "on")
+    run_once = os.environ.get("APP_RUN_ONCE", "").lower() in truthy_values
     loop_delay = int(os.environ.get("APP_LOOP_DELAY", "15"))
     kubeconfig_file = os.environ.get("APP_KUBECONFIG_FILE", "")
     labels_selector = json.loads(os.environ.get("APP_LABELS_SELECTOR", "{}"))

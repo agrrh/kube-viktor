@@ -17,6 +17,47 @@ kube-viktor is dead simple controller to run evctions before OOM gets into busin
 - Filters Pods based on controller settings
 - Annotation-driven behavior
 
+## How it works
+
+The controller watches Pods through the Kubernetes API, checks their memory usage against a threshold in Prometheus, and applies the configured action - or the one from Pod annotations - before OOM gets into business:
+
+```mermaid
+flowchart TD
+    ENV["APP_* environment variables<br/>labels selector, action, Prometheus,<br/>threshold, trusted overrides"] --> LOOP
+
+    LOOP["Controller loop<br/>every APP_LOOP_DELAY seconds, or once"] --> STREAM
+
+    subgraph SELECTOR["PodSelector — Pod watch"]
+        STREAM["Watch Pods from all namespaces<br/>with the configured label selector"]
+        SUIT{"Running, has labels<br/>and memory limits?"}
+        STREAM --> SUIT
+    end
+
+    SUIT -- yes --> QUERY
+    SUIT -- no --> KEEP["Leave Pod alone"]
+
+    subgraph ANALYZER["PodMetricsAnalyzer — metrics check"]
+        QUERY["Query Prometheus for memory usage<br/>(default query, or annotation override —<br/>honored for trusted Pods only)"]
+        HOT{"usage > threshold?<br/>(default, or annotation override)"}
+        QUERY --> HOT
+    end
+
+    HOT -- yes --> HANDLE
+    HOT -- "no / +inf / error" --> KEEP
+
+    subgraph EVICTOR["PodEvictor — handle Pod"]
+        HANDLE{"action: default, or<br/>annotation override"}
+        LOG["log — just report to logs"]
+        EVICT["evict — create an Eviction object<br/>(respects PodDisruptionBudget)"]
+        DELETE["delete — delete the Pod"]
+        HANDLE --> LOG
+        HANDLE --> EVICT
+        HANDLE --> DELETE
+    end
+
+    STREAM -. "on watch error: retry in 5s" .-> STREAM
+```
+
 ## Community & support
 
 - Create [GitHub Issues](https://github.com/agrrh/kube-viktor/issues) for bug reports and feature requests.
