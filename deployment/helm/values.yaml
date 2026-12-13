@@ -25,7 +25,7 @@ app:
   # Change to your in-cluster prometheus service
   promAddress: http://prometheus.metrics.svc:9090/api/v1/query
 
-  # See kube-viktor/pod_metrics_analyzer.py for example
+  # See internal/podmetricsanalyzer/analyzer.go for example
   promQuery: ""
 
   # Perform action on this usage / limit ration
