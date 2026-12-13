@@ -163,8 +163,9 @@ func (a *Analyzer) thresholdFor(pod *corev1.Pod) float64 {
 
 // formatQuery substitutes {name} and {namespace} into a PromQL template and
 // unescapes {{ and }} as literal braces, mirroring Python str.format for the
-// forms the analyzer supports. Any other "{" sequence is an error; callers
-// must not issue the HTTP request in that case.
+// forms the analyzer supports. Any other single { or } is an error (Python
+// raises "Single '{'/'\}' encountered in format string"); callers must not
+// issue the HTTP request in that case.
 func formatQuery(tmpl, name, namespace string) (string, error) {
 	var b strings.Builder
 
@@ -182,7 +183,7 @@ func formatQuery(tmpl, name, namespace string) (string, error) {
 		case strings.HasPrefix(tmpl[i:], "{namespace}"):
 			b.WriteString(namespace)
 			i += len("{namespace}")
-		case tmpl[i] == '{':
+		case tmpl[i] == '{' || tmpl[i] == '}':
 			return "", fmt.Errorf("unexpected brace syntax at offset %d in query template", i)
 		default:
 			b.WriteByte(tmpl[i])

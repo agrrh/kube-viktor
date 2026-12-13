@@ -155,6 +155,18 @@ func TestBrokenQueryMakesNoRequest(t *testing.T) {
 	assert.Equal(t, 0, srv.queryCount())
 }
 
+func TestLoneClosingBraceMakesNoRequest(t *testing.T) {
+	srv := newPromServer(t, promResponse("0.9"))
+	var buf bytes.Buffer
+	a := New(srv.address(), "query}", 0.8, nil, newTestLogger(&buf))
+
+	// A lone } (not part of }}) is a format error like a stray { (Python
+	// str.format: "Single '}' encountered in format string"), so no request.
+	assert.False(t, a.SelectForEviction(context.Background(), makePod("payload-1", "prod", nil)))
+	assert.Equal(t, 0, srv.queryCount())
+	assert.Contains(t, buf.String(), "level=ERROR")
+}
+
 // --- Threshold comparison --------------------------------------------------
 
 func TestThresholdComparison(t *testing.T) {
