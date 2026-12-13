@@ -2,7 +2,7 @@
 
 Дата: 2026-12-13
 Ветка: refactor/go-to-go
-Статус: черновик (на проверке билдер-ревьюером)
+Статус: готов к согласованию (пройден билдер-ревью)
 
 ## Назначение и зачем
 
@@ -68,7 +68,7 @@ internal/podevictor/           — выбор действия и его вып�
 | `APP_RUN_ONCE` | `""` | truthy-множество `{"1","yes","true","on"}`, регистронезависимо; иначе false |
 | `APP_LOOP_DELAY` | `"15"` | int; ошибка → фатальный выход (в Python — необработанный ValueError) |
 | `APP_KUBECONFIG_FILE` | `""` | если непусто и грузится — использовать; **любая** ошибка загрузки → fallback на in-cluster; если и он не грузится → фатально |
-| `APP_LABELS_SELECTOR` | `"{}"` | JSON-объект string→string; ошибка JSON → фатально; сериализация в `k=v,k2=v2` для watch |
+| `APP_LABELS_SELECTOR` | `"{}"` | JSON-объект; значения **любого** типа сериализуются как в Python (`f"{k}={v}"`, число `1` → `app=1`); ошибка JSON-синтаксиса → фатально; валидный JSON не-объекта (список/строка/null) → фатально (отклонение, см. ниже); сериализация в `k=v,k2=v2` для watch |
 | `APP_HANDLE_ACTION` | `"log"` | валидно только `{log, evict, delete}`; иначе фатально (в Python — TypeError в конструкторе PodEvictor внутри run_loop) |
 | `APP_PROM_ADDRESS` | `http://prometheus.metrics.svc:9090/api/v1/query` | строка как есть |
 | `APP_PROM_QUERY` | `""` | пустая строка → встроенный DEFAULT_PROM_QUERY; иначе используется как есть |
@@ -99,11 +99,15 @@ DEFAULT_PROM_QUERY (сохранить пробелы/переносы и экр
 
 Элементы `APP_TRUSTED_QUERY_OVERRIDES` — строки вида `namespace-regex/pod-regex` (делятся по **первому** `/`). Обе части — регулярные выражения, сопоставление как fullmatch (в Go — обёртка `\A(?:...)\z`). Некорректный элемент (не строка, нет `/`, невалидный regex) → error-лог по смыслу как в Python + пропуск элемента.
 
+Разбор массива — **`[]any` (или `[]json.RawMessage`), а не `[]string`**: каждый элемент валидируется отдельно, и не-строковый элемент (например, `42`) даёт error-лог + пропуск, ровно как `isinstance(pattern, str)` в Python. Фатальной является только ошибка JSON-синтаксиса всего значения (как `json.loads` в `main.py`).
+
 ### Форматирование запроса
 
 Строка запроса форматируется подстановкой `{name}` и `{namespace}`; `{{` и `}}` → литеральные `{` и `}`. Любой иной синтаксис `{...}` → ошибка форматирования → Pod не выбран, **HTTP-запрос не выполняется** (зеркалит исключение `str.format` в Python).
 
 ### Ответ Prometheus
+
+**HTTP-статус ответа намеренно игнорируется** (зеркалит `requests`: Python никогда не проверял статус) — тело парсится всегда. Практически: 400/422 с телом `{"status":"error"}` (как Prometheus отвечает на битый PromQL) → Pod не выбран **без** error-лога; не-JSON тело → error-лог декодирования.
 
 - Ошибка транспорта/JSON-декодирования → error-лог, Pod не выбран.
 - `status != "success"` → Pod не выбран.
@@ -139,7 +143,7 @@ DEFAULT_PROM_QUERY (сохранить пробелы/переносы и экр
 1. **PodSelector → SharedIndexInformer** с LabelSelector из конфига, все namespaces, `resyncPeriod=0` (чистый watch без периодического resync — как в Python). Store вместо ручного map с lock; uid-ключ — внутренняя деталь Python, снаружи не видна.
 2. **Готовность**: вместо Python-события «первое ADDED/MODIFIED» — `cache.WaitForCacheSync` с таймаутом `loop_delay`; по истечении таймаута цикл начинается в любом случае (как `Event.wait(timeout)`).
 3. **Переподписка на ошибку watch** (раз в 5s в Python) → reflector client-go с собственным relist при 410 и backoff.
-4. **Загрузка kube-конфига**: если `APP_KUBECONFIG_FILE` непусто — `clientcmd.BuildConfigFromFlags("", file)`; при любой ошибке — `rest.InClusterConfig()`; при ошибке — фатальный выход. (В Python: `load_kube_config("")`/битый путь бросает ConfigException → incluster.)
+4. **Загрузка kube-конфига**: если `APP_KUBECONFIG_FILE` непусто — `clientcmd.BuildConfigFromFlags("", file)`; при **любой** ошибке — `rest.InClusterConfig()`; при ошибке — фатальный выход. (В Python: `load_kube_config("")`/битый путь бросает ConfigException → incluster. Уширение fallback отмечено как отклонение, см. ниже.)
 5. **Логи**: `log/slog`. Уровни: default=warn, verbose=info, debug=debug. Python-уровень CRITICAL (стартовые сообщения «Initializing loop», «Starting loop», «Requested single run, stopping») → Error с теми же текстами. Ключевые фразы остальных сообщений сохранить по смыслу и уровню; структура записи — slog-овская (атрибуты), это внутреннее.
 6. **Останов**: `signal.NotifyContext` (SIGINT/SIGTERM) → отмена контекста, остановка informer'а. В Python graceful-shutdown не было (daemon-потоки); это улучшение, на контракты не влияет.
 7. **HTTP к Prometheus**: `net/http` + `encoding/json`, собственный тип ответа (`value` — `[float, string]`). Без таймаута — как в Python (requests без timeout).
@@ -154,6 +158,8 @@ DEFAULT_PROM_QUERY (сохранить пробелы/переносы и экр
 3. **Сортировка ключей селектора** (см. п. 10 выше).
 4. **Graceful shutdown по сигналам.**
 5. **Dockerfile**: multi-stage (`golang:1.22-alpine` → `alpine:3.20` + ca-certificates), бинарник `/usr/local/bin/kube-viktor`, ENTRYPOINT на бинарник. Образ остаётся alpine-семейства, как исходно; Python-базовый образ уходит.
+6. **`APP_LABELS_SELECTOR` не-объекта**: валидный JSON другого shape (список, строка, null) → фатальный выход на старте с внятной ошибкой. В Python процесс жил бы вечно: watch-поток каждые 5s логировал бы AttributeError, Pod'ов — ноль. Поведение для рабочего кейса (объект, значения любого типа) сохранено 1:1.
+7. **Шире fallback kubeconfig → in-cluster**: Go переходит на in-cluster при **любой** ошибке загрузки файла; Python ловил только `ConfigException`, и испорченный YAML kubeconfig ронял процесс без fallback. Realistic-деплои (пустой `APP_KUBECONFIG_FILE` в кластере) не затронуты.
 
 ## Изменения в репозитории
 
