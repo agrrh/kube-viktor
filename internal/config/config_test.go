@@ -113,6 +113,7 @@ func TestLoadErrors(t *testing.T) {
 		{"threshold not a number", "APP_PROM_QUERY_THRESHOLD", "abc"},
 		{"labels selector invalid json", "APP_LABELS_SELECTOR", "{bad"},
 		{"labels selector valid json but not an object", "APP_LABELS_SELECTOR", "[1,2]"},
+		{"labels selector json null", "APP_LABELS_SELECTOR", "null"},
 		{"trusted query overrides invalid json", "APP_TRUSTED_QUERY_OVERRIDES", "notjson"},
 	}
 	for _, tt := range tests {

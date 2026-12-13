@@ -51,8 +51,10 @@ func Load() (*Config, error) {
 		if err := json.Unmarshal([]byte(v), &cfg.LabelsSelector); err != nil {
 			return nil, fmt.Errorf("APP_LABELS_SELECTOR: %w", err)
 		}
+		// json.Unmarshal of "null" succeeds but leaves the map nil; the spec
+		// mandates a fatal error for any valid JSON that is not an object.
 		if cfg.LabelsSelector == nil {
-			cfg.LabelsSelector = map[string]any{}
+			return nil, fmt.Errorf("APP_LABELS_SELECTOR: must be a JSON object, got null")
 		}
 	}
 
