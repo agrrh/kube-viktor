@@ -18,7 +18,8 @@ class PodEvictor(object):
         self.default_action = default_action
 
     def __select_action(self, pod):
-        override_action = pod.metadata.annotations.get(self.ANNOTATION_ACTION_KEY)
+        annotations = pod.metadata.annotations or {}
+        override_action = annotations.get(self.ANNOTATION_ACTION_KEY)
 
         if not override_action:
             return self.default_action

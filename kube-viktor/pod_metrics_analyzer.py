@@ -83,7 +83,7 @@ class PodMetricsAnalyzer(object):
         return override_query
 
     def __annotations_check_override_threshold(self, pod):
-        override_threshold = pod.metadata.annotations.get(self.ANNOTATION_THRESHOLD_KEY)
+        override_threshold = (pod.metadata.annotations or {}).get(self.ANNOTATION_THRESHOLD_KEY)
 
         if not override_threshold:
             return self.prom_query_threshold
