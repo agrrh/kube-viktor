@@ -1,18 +1,12 @@
-FROM python:3.10-alpine
+FROM golang:1.22-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ cmd/
+COPY internal/ internal/
+RUN CGO_ENABLED=0 go build -trimpath -o /kube-viktor ./cmd/kube-viktor
 
-ENV PYTHONUNBUFFERED=yes
-ENV PYTHONDONTWRITEBYTECODE=yes
-
-WORKDIR /tmp
-
-COPY ./requirements.txt /tmp
-RUN pip install -r /tmp/requirements.txt
-
-COPY ./kube-viktor /opt/kube-viktor
-
-WORKDIR /opt/kube-viktor
-
-RUN chmod +x /opt/kube-viktor/main.py
-
-ENTRYPOINT ["/usr/local/bin/python", "/opt/kube-viktor/main.py"]
-CMD [""]
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates
+COPY --from=build /kube-viktor /usr/local/bin/kube-viktor
+ENTRYPOINT ["/usr/local/bin/kube-viktor"]

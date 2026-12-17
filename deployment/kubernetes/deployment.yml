@@ -57,7 +57,7 @@ spec:
               value: http://prometheus.metrics.svc:9090/api/v1/query  # Change me!
 
             - name: APP_PROM_QUERY
-              value: ""  # See kube-viktor/pod_metrics_analyzer.py for example
+              value: ""  # See internal/podmetricsanalyzer/analyzer.go for example
 
             - name: APP_PROM_QUERY_THRESHOLD
               value: "0.8"  # Perform action on this usage / limit ration
