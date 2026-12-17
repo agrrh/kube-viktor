@@ -5,7 +5,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -77,8 +76,8 @@ func (c *Controller) LoopBody(ctx context.Context) {
 		c.evictor.Handle(ctx, pod)
 	}
 
-	c.log.Info(fmt.Sprintf("Listed %d Pod(s), where %d Pod(s) were selected for processing", len(pods), len(selected)))
-	c.log.Warn(fmt.Sprintf("Loop body took %.2fs to complete", time.Since(start).Seconds()))
+	c.log.Info("Listed pods", "listed", len(pods), "selected", len(selected))
+	c.log.Warn("Loop body completed", "duration", time.Since(start))
 }
 
 // Run waits for the selector to be ready, then loops LoopBody until runOnce
@@ -86,19 +85,19 @@ func (c *Controller) LoopBody(ctx context.Context) {
 // cancellation interrupts the sleep immediately.
 func (c *Controller) Run(ctx context.Context) {
 	c.selector.WaitReady(c.loopDelay)
-	c.log.Error("Starting loop")
+	c.log.Info("Starting loop")
 
 	for {
 		c.LoopBody(ctx)
 
 		if c.runOnce {
-			c.log.Error("Requested single run, stopping")
+			c.log.Info("Requested single run, stopping")
 			return
 		}
 
-		// Python logs the delay right before sleeping; %gs keeps the phrase's
-		// seconds semantics for any loopDelay (15s → "15s", like Python).
-		c.log.Info(fmt.Sprintf("Loop delay, sleeping for %gs", c.loopDelay.Seconds()))
+		// Python logs the delay right before sleeping; the delay is now a
+		// structured attribute instead of being baked into the phrase.
+		c.log.Info("Loop delay, sleeping", "duration", c.loopDelay)
 
 		timer := time.NewTimer(c.loopDelay)
 		select {

@@ -469,5 +469,5 @@ func TestCheckingMetricsLog(t *testing.T) {
 
 	a.SelectForEviction(context.Background(), makePod("pod-1", "prod", nil))
 
-	assert.Contains(t, buf.String(), "Checking metrics for Pod prod/pod-1")
+	assert.Contains(t, buf.String(), `msg="Checking metrics for Pod" pod=prod/pod-1`)
 }

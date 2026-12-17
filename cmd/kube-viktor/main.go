@@ -41,7 +41,7 @@ func main() {
 // run assembles the controller and runs the loop until the context is
 // cancelled (or, for runOnce, until a single iteration completes).
 func run(ctx context.Context, cfg *config.Config, log *slog.Logger) error {
-	log.Error("Initializing loop") // Python CRITICAL → Error
+	log.Info("Initializing loop") // lifecycle notice, not an error
 	restConfig, err := kubeconf.Load(cfg.KubeconfigFile)
 	if err != nil {
 		return err

@@ -79,10 +79,10 @@ from the mounted checkout and loads them into the cluster.
 
 | Test                  | What it verifies |
 |-----------------------|------------------|
-| `log-action`          | A Pod over the threshold (stub 0.95 > default 0.8) with the default `log` action: the controller logs `Performing LOG action` and `Listed 1 Pod(s), where 1 Pod(s) were selected`; the Pod keeps running. |
+| `log-action`          | A Pod over the threshold (stub 0.95 > default 0.8) with the default `log` action: the controller logs `Performing LOG action` and the `Listed pods` summary with `listed=1 selected=1`; the Pod keeps running. |
 | `evict-action`        | The `evict` action: the controller logs `Performing EVICT action` and the Eviction API accepts it (no PDB), so the Pod gets a `deletionTimestamp`. |
 | `delete-action`       | The `delete` action: the controller logs `Performing DELETE action` and the Pod gets a `deletionTimestamp`. |
-| `below-threshold`     | A Pod below the threshold (stub 0.1 < 0.8): the controller sees it (`Listed 1 Pod(s), where 0 Pod(s) were selected`) but logs no action; the Pod keeps running. |
+| `below-threshold`     | A Pod below the threshold (stub 0.1 < 0.8): the controller sees it (`listed=1 selected=0`) but logs no action; the Pod keeps running. |
 | `annotation-override` | Per-Pod `kube-viktor.agrrh.com/metric-query` annotations: a trusted Pod (`APP_TRUSTED_QUERY_OVERRIDES='[".*/override-target"]'`) has its annotation query used (stub per-Pod 0.95 → over threshold → `Performing LOG action`); an untrusted Pod's identical annotation is ignored (`is not trusted to override metric query`); a Pod without annotations stays below threshold. All three keep running. |
 
 Target Pods are `registry.k8s.io/pause:3.10` with a 64Mi memory limit and the

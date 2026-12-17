@@ -83,11 +83,11 @@ func (e *Evictor) selectAction(pod *corev1.Pod) string {
 	}
 
 	if !isValidAction(override) {
-		e.log.Error(fmt.Sprintf("Not overriding handle action, value unknown: %q", override))
+		e.log.Error("Not overriding handle action, value unknown", "value", override)
 		return e.defaultAction
 	}
 
-	e.log.Info(fmt.Sprintf("Annotation overrides handle action, %q becomes %q", e.defaultAction, override))
+	e.log.Info("Annotation overrides handle action", "default", e.defaultAction, "action", override)
 	return override
 }
 
@@ -100,18 +100,18 @@ func (e *Evictor) Handle(ctx context.Context, pod *corev1.Pod) {
 
 	switch action {
 	case "log":
-		e.log.Warn(fmt.Sprintf("Performing LOG action: %s", ref))
+		e.log.Warn("Performing LOG action", "pod", ref)
 
 	case "evict":
-		e.log.Warn(fmt.Sprintf("Performing EVICT action: %s", ref))
+		e.log.Warn("Performing EVICT action", "pod", ref)
 		if err := e.evictions.CreateEviction(ctx, pod.Namespace, pod.Name); err != nil {
-			e.log.Error(fmt.Sprintf("Failed to create eviction for Pod %s", ref), "error", err)
+			e.log.Error("Failed to create eviction", "pod", ref, "error", err)
 		}
 
 	case "delete":
-		e.log.Warn(fmt.Sprintf("Performing DELETE action: %s", ref))
+		e.log.Warn("Performing DELETE action", "pod", ref)
 		if err := e.pods.DeletePod(ctx, pod.Namespace, pod.Name); err != nil {
-			e.log.Error(fmt.Sprintf("Failed to delete Pod %s", ref), "error", err)
+			e.log.Error("Failed to delete Pod", "pod", ref, "error", err)
 		}
 	}
 }

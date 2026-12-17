@@ -122,6 +122,9 @@ func (a *Analyzer) isTrusted(pod *corev1.Pod) bool {
 	return false
 }
 
+// podRef renders a Pod as "namespace/name" for log attributes.
+func podRef(pod *corev1.Pod) string { return pod.Namespace + "/" + pod.Name }
+
 // selectQuery picks the PromQL template for the Pod: the query annotation is
 // honored only for trusted Pods, otherwise the configured query is used and a
 // warning is logged. Reading a nil annotation map is safe in Go.
@@ -132,8 +135,8 @@ func (a *Analyzer) selectQuery(pod *corev1.Pod) string {
 	}
 
 	if !a.isTrusted(pod) {
-		a.log.Warn(fmt.Sprintf("Pod %s/%s is not trusted to override metric query, ignoring annotation %s",
-			pod.Namespace, pod.Name, AnnotationQueryKey))
+		a.log.Warn("Pod is not trusted to override metric query, ignoring annotation",
+			"pod", podRef(pod), "annotation", AnnotationQueryKey)
 		return a.query
 	}
 
@@ -199,7 +202,7 @@ func formatQuery(tmpl, name, namespace string) (string, error) {
 // override or configured default). Any failure to obtain a usable metric
 // leaves the Pod alone, mirroring the Python original.
 func (a *Analyzer) SelectForEviction(ctx context.Context, pod *corev1.Pod) bool {
-	a.log.Info(fmt.Sprintf("Checking metrics for Pod %s/%s", pod.Namespace, pod.Name))
+	a.log.Info("Checking metrics for Pod", "pod", podRef(pod))
 
 	formatted, err := formatQuery(a.selectQuery(pod), pod.Name, pod.Namespace)
 	if err != nil {
@@ -242,22 +245,22 @@ func (a *Analyzer) SelectForEviction(ctx context.Context, pod *corev1.Pod) bool 
 			return false
 		}
 
-		a.log.Debug(fmt.Sprintf("Metric value is %v", value))
+		a.log.Debug("Metric value", "value", value)
 
 		// Only POSITIVE infinity is special-cased, like the Python original's
 		// value == float("+inf") check: -Inf falls through to the plain
 		// comparison below.
 		if math.IsInf(value, 1) {
-			a.log.Info(fmt.Sprintf("Pod %s/%s has +Inf value, skipping", pod.Namespace, pod.Name))
+			a.log.Info("Pod has +Inf value, skipping", "pod", podRef(pod))
 			return false
 		}
 
 		if value > threshold {
-			a.log.Warn(fmt.Sprintf("Pod %s/%s: %v > %v", pod.Namespace, pod.Name, value, threshold))
+			a.log.Warn("Pod exceeds threshold", "pod", podRef(pod), "value", value, "threshold", threshold)
 			return true
 		}
 
-		a.log.Debug(fmt.Sprintf("Pod %s/%s: %v <= %v", pod.Namespace, pod.Name, value, threshold))
+		a.log.Debug("Pod does not exceed threshold", "pod", podRef(pod), "value", value, "threshold", threshold)
 	}
 
 	return false

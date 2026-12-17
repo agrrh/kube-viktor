@@ -187,7 +187,8 @@ spec:
             value: ($namespace)
         check:
           (contains($stdout, 'Performing LOG action')): true
-          (contains($stdout, 'Listed 1 Pod(s), where 1 Pod(s) were selected')): true
+          (contains($stdout, 'Listed pods')): true
+          (contains($stdout, 'listed=1 selected=1')): true
   - try:
     - assert:
         resource:

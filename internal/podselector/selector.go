@@ -105,7 +105,7 @@ func (s *Selector) SuitablePods() []*corev1.Pod {
 			continue
 		}
 
-		s.log.Debug(fmt.Sprintf("Checking pod %s/%s", pod.Namespace, pod.Name))
+		s.log.Debug("Checking pod", "pod", pod.Namespace+"/"+pod.Name)
 
 		if s.isSuitable(pod) {
 			suitable = append(suitable, pod)

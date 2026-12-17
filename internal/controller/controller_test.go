@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"log/slog"
-	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // makePod builds a minimal Pod: the controller only passes Pods through to
@@ -85,6 +85,7 @@ func (f *fakeEvictor) Handle(_ context.Context, pod *corev1.Pod) {
 type logRecord struct {
 	level slog.Level
 	msg   string
+	attrs map[string]any
 }
 
 // recordHandler captures slog records so tests can assert levels and messages.
@@ -96,9 +97,15 @@ type recordHandler struct {
 func (h *recordHandler) Enabled(context.Context, slog.Level) bool { return true }
 
 func (h *recordHandler) Handle(_ context.Context, r slog.Record) error {
+	rec := logRecord{level: r.Level, msg: r.Message, attrs: map[string]any{}}
+	r.Attrs(func(a slog.Attr) bool {
+		rec.attrs[a.Key] = a.Value.Any()
+		return true
+	})
+
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.records = append(h.records, logRecord{level: r.Level, msg: r.Message})
+	h.records = append(h.records, rec)
 	return nil
 }
 
@@ -125,6 +132,17 @@ func findRecord(records []logRecord, level slog.Level, msg string) bool {
 		}
 	}
 	return false
+}
+
+// findAttrs returns the attributes of the first record with the given level
+// and exact message.
+func findAttrs(records []logRecord, level slog.Level, msg string) (map[string]any, bool) {
+	for _, r := range records {
+		if r.level == level && r.msg == msg {
+			return r.attrs, true
+		}
+	}
+	return nil, false
 }
 
 // runWithTimeout runs c.Run in a goroutine and fails the test if it does not
@@ -191,8 +209,11 @@ func TestLoopBodyLogsListed(t *testing.T) {
 
 	c.LoopBody(context.Background())
 
-	assert.True(t, findRecord(handler.snapshot(), slog.LevelInfo, "Listed 3 Pod(s), where 2 Pod(s) were selected for processing"),
-		"expected an Info record with the listed/selected summary")
+	attrs, ok := findAttrs(handler.snapshot(), slog.LevelInfo, "Listed pods")
+	require.True(t, ok, "expected an Info record with the listed/selected summary")
+	// slog stores integers as int64 internally, so Any() yields int64.
+	assert.Equal(t, int64(3), attrs["listed"], "the listed attribute must count the suitable Pods")
+	assert.Equal(t, int64(2), attrs["selected"], "the selected attribute must count the selected Pods")
 }
 
 func TestLoopBodyLogsTimer(t *testing.T) {
@@ -202,13 +223,10 @@ func TestLoopBodyLogsTimer(t *testing.T) {
 
 	c.LoopBody(context.Background())
 
-	timer := regexp.MustCompile(`^Loop body took \d+\.\d{2}s to complete$`)
-	for _, r := range handler.snapshot() {
-		if r.level == slog.LevelWarn && timer.MatchString(r.msg) {
-			return
-		}
-	}
-	t.Fatalf("expected a Warn record matching %q, got %v", timer, handler.snapshot())
+	attrs, ok := findAttrs(handler.snapshot(), slog.LevelWarn, "Loop body completed")
+	require.True(t, ok, "expected a Warn record about the loop body duration, got %v", handler.snapshot())
+	_, hasDuration := attrs["duration"]
+	assert.True(t, hasDuration, "expected a duration attribute, got %v", attrs)
 }
 
 // --- Run ---------------------------------------------------------------------
@@ -224,10 +242,10 @@ func TestRunOnceSingleIteration(t *testing.T) {
 
 	assert.Equal(t, 1, selector.suitableNum, "runOnce must run exactly one iteration")
 	assert.Equal(t, []*corev1.Pod{makePod("a")}, evictor.handled)
-	assert.True(t, findRecord(handler.snapshot(), slog.LevelError, "Requested single run, stopping"),
-		"expected an Error record about the single run stopping")
+	assert.True(t, findRecord(handler.snapshot(), slog.LevelInfo, "Requested single run, stopping"),
+		"expected an Info record about the single run stopping")
 	for _, r := range handler.snapshot() {
-		assert.NotContains(t, r.msg, "Loop delay, sleeping for", "the run_once path must not log a sleep delay")
+		assert.NotContains(t, r.msg, "Loop delay, sleeping", "the run_once path must not log a sleep delay")
 	}
 }
 
@@ -277,8 +295,9 @@ func TestRunLogsLoopDelaySleep(t *testing.T) {
 
 	runWithTimeout(t, c, ctx, 5*time.Second)
 
-	assert.True(t, findRecord(handler.snapshot(), slog.LevelInfo, "Loop delay, sleeping for 0.01s"),
-		"expected an Info record with the loop delay sleep phrase and the configured delay")
+	attrs, ok := findAttrs(handler.snapshot(), slog.LevelInfo, "Loop delay, sleeping")
+	require.True(t, ok, "expected an Info record with the loop delay sleep phrase")
+	assert.Equal(t, 10*time.Millisecond, attrs["duration"], "the duration attribute must carry the configured delay")
 }
 
 func TestRunCallsWaitReadyWithLoopDelay(t *testing.T) {
@@ -293,6 +312,6 @@ func TestRunCallsWaitReadyWithLoopDelay(t *testing.T) {
 	assert.Equal(t, 25*time.Millisecond, selector.waitReady, "WaitReady must receive loopDelay")
 	assert.Equal(t, []string{"WaitReady", "SuitablePods"}, selector.calls,
 		"WaitReady must happen before the first iteration")
-	assert.True(t, findRecord(handler.snapshot(), slog.LevelError, "Starting loop"),
-		"expected an Error record about the loop starting")
+	assert.True(t, findRecord(handler.snapshot(), slog.LevelInfo, "Starting loop"),
+		"expected an Info record about the loop starting")
 }

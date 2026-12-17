@@ -247,7 +247,8 @@ spec:
           (contains($stdout, 'Performing LOG action')): true
           (contains($stdout, 'override-target')): true
           (contains($stdout, 'is not trusted to override metric query')): true
-          (contains($stdout, 'Listed 3 Pod(s), where 1 Pod(s) were selected')): true
+          (contains($stdout, 'Listed pods')): true
+          (contains($stdout, 'listed=3 selected=1')): true
   - try:
     - assert:
         resource:

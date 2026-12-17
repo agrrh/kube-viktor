@@ -188,7 +188,8 @@ spec:
             value: ($namespace)
         check:
           (contains($stdout, 'Starting loop')): true
-          (contains($stdout, 'Listed 1 Pod(s), where 0 Pod(s) were selected')): true
+          (contains($stdout, 'Listed pods')): true
+          (contains($stdout, 'listed=1 selected=0')): true
           (contains($stdout, 'Performing')): false
   - try:
     - assert:
