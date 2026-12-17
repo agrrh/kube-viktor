@@ -58,6 +58,10 @@ flowchart TD
     STREAM -. "on watch error: retry in 5s" .-> STREAM
 ```
 
+## E2E tests
+
+The repository ships end-to-end tests for the controller, run against a local kind or minikube cluster with [chainsaw](https://github.com/kyverno/chainsaw): `make e2e` (a kubeconfig must be provided explicitly — `KUBECONFIG=... make e2e` or `./test/e2e/run.sh --kubeconfig ...`). Five scenarios cover the log/evict/delete actions, below-threshold behavior, and annotation query overrides. Details: [test/e2e/README.md](./test/e2e/README.md).
+
 ## Community & support
 
 - Create [GitHub Issues](https://github.com/agrrh/kube-viktor/issues) for bug reports and feature requests.

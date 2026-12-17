@@ -1,0 +1,198 @@
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: evict-action
+spec:
+  concurrent: false
+  description: >
+    A Pod over the memory threshold with the evict action: the controller
+    logs "Performing EVICT action" and the Eviction API accepts it (no PDB
+    in the test namespace), so the Pod gets a deletionTimestamp.
+  steps:
+  - try:
+    - apply:
+        resource:
+          apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: kube-viktor
+    - apply:
+        resource:
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRole
+          metadata:
+            name: kube-viktor
+          rules:
+            - apiGroups:
+                - ""
+              resources:
+                - namespaces
+                - pods
+              verbs:
+                - get
+                - list
+                - watch
+                - delete
+            - apiGroups:
+                - ""
+              resources:
+                - pods/eviction
+              verbs:
+                - create
+    - apply:
+        template: true
+        resource:
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata:
+            name: kube-viktor
+          roleRef:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: kube-viktor
+          subjects:
+            - kind: ServiceAccount
+              name: kube-viktor
+              namespace: ($namespace)
+    - apply:
+        resource:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: stub-prometheus
+            labels:
+              app.kubernetes.io/name: stub-prometheus
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: stub-prometheus
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: stub-prometheus
+              spec:
+                containers:
+                  - name: stub
+                    image: kube-viktor-stub:e2e
+                    imagePullPolicy: IfNotPresent
+                    env:
+                      - name: STUB_DEFAULT
+                        value: "0.95"
+                      - name: STUB_VALUES
+                        value: "{}"
+    - apply:
+        resource:
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: stub-prometheus
+          spec:
+            selector:
+              app.kubernetes.io/name: stub-prometheus
+            ports:
+              - port: 9090
+                targetPort: 9090
+    - apply:
+        resource:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: kube-viktor
+            labels:
+              app.kubernetes.io/name: kube-viktor
+          spec:
+            replicas: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: kube-viktor
+            template:
+              metadata:
+                labels:
+                  app.kubernetes.io/name: kube-viktor
+              spec:
+                serviceAccountName: kube-viktor
+                containers:
+                  - name: controller
+                    image: kube-viktor:e2e
+                    imagePullPolicy: IfNotPresent
+                    env:
+                      - name: APP_LOG_VERBOSE
+                        value: "true"
+                      - name: APP_LOOP_DELAY
+                        value: "2"
+                      - name: APP_LABELS_SELECTOR
+                        value: '{"kube-viktor.agrrh.com/enabled":"true"}'
+                      - name: APP_PROM_ADDRESS
+                        value: "http://stub-prometheus:9090/api/v1/query"
+                      - name: APP_HANDLE_ACTION
+                        value: "evict"
+  - try:
+    - assert:
+        resource:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: kube-viktor
+          status:
+            readyReplicas: 1
+    - assert:
+        resource:
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: stub-prometheus
+          status:
+            readyReplicas: 1
+  - try:
+    - apply:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: target-pod
+            labels:
+              kube-viktor.agrrh.com/enabled: "true"
+          spec:
+            containers:
+              - name: pause
+                image: registry.k8s.io/pause:3.10
+                resources:
+                  limits:
+                    memory: 64Mi
+  - try:
+    # Readiness gate: the controller only selects Running Pods and the log
+    # check below does not poll, so wait for the target Pod to be Running
+    # (the assert retries up to --assert-timeout) before the sleep budget.
+    - assert:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: target-pod
+          status:
+            (phase == 'Running'): true
+  - try:
+    - sleep:
+        duration: 10s
+  - try:
+    - command:
+        entrypoint: kubectl
+        args:
+          - logs
+          - deployment/kube-viktor
+          - -n
+          - $NAMESPACE
+        env:
+          - name: NAMESPACE
+            value: ($namespace)
+        check:
+          (contains($stdout, 'Performing EVICT action')): true
+  - try:
+    - error:
+        resource:
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: target-pod
+            namespace: ($namespace)
