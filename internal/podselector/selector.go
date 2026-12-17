@@ -91,8 +91,8 @@ func (s *Selector) WaitReady(timeout time.Duration) {
 }
 
 // SuitablePods returns the Pods passing the suitable filter (Running phase,
-// non-empty labels, at least one container with a memory limit), sorted by
-// (namespace, name).
+// non-empty labels, no deletionTimestamp, at least one container with a memory
+// limit), sorted by (namespace, name).
 func (s *Selector) SuitablePods() []*corev1.Pod {
 	s.log.Debug("Iterating through remembered pods")
 
@@ -122,9 +122,11 @@ func (s *Selector) SuitablePods() []*corev1.Pod {
 	return suitable
 }
 
-// isSuitable reports whether the Pod passes the kube-viktor filter, mirroring
-// the Python __pod_process_* checks: non-empty labels, Running phase, and at
-// least one container with a memory limit.
+// isSuitable reports whether the Pod passes the kube-viktor filter: non-empty
+// labels, Running phase, no deletionTimestamp, and at least one container with
+// a memory limit. The deletionTimestamp check has no Python counterpart: the
+// Python selector kept re-processing terminating Pods (their phase stays
+// Running), so every loop iteration re-sent evictions for them.
 func (s *Selector) isSuitable(pod *corev1.Pod) bool {
 	s.log.Debug("Checking if Pod labels are empty")
 	if len(pod.Labels) == 0 {
@@ -133,6 +135,11 @@ func (s *Selector) isSuitable(pod *corev1.Pod) bool {
 
 	s.log.Debug("Checking if Pod is running")
 	if pod.Status.Phase != corev1.PodRunning {
+		return false
+	}
+
+	s.log.Debug("Checking if Pod is being deleted")
+	if !pod.DeletionTimestamp.IsZero() {
 		return false
 	}
 

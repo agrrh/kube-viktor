@@ -129,6 +129,30 @@ func TestOnlyFullySuitablePods(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond, "only the fully suitable Pod 'ok' should be reported")
 }
 
+func TestTerminatingPodNotSuitable(t *testing.T) {
+	ok := makePod("ok", "default")
+
+	// A Pod that already received an eviction/delete keeps phase Running
+	// until termination completes, but carries a deletionTimestamp: the
+	// controller must not act on it again.
+	terminating := makePod("terminating", "default")
+	now := metav1.Now()
+	terminating.DeletionTimestamp = &now
+
+	cs := fake.NewClientset(ok, terminating)
+	selector := newTestSelector(cs)
+	startSelector(t, selector)
+	selector.WaitReady(5 * time.Second)
+
+	require.Eventually(t, func() bool {
+		pods := selector.SuitablePods()
+		if len(pods) != 1 {
+			return false
+		}
+		return pods[0].Name == "ok"
+	}, 5*time.Second, 50*time.Millisecond, "a terminating Pod must not be reported as suitable")
+}
+
 func TestMemoryLimitsOnAnyContainer(t *testing.T) {
 	pod := makePod("ok", "default")
 	pod.Spec.Containers = []corev1.Container{
