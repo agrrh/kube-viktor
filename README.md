@@ -74,4 +74,4 @@ Have a look through existing [Issues](https://github.com/agrrh/kube-viktor/issue
 
 ## License
 
-[MIT](./LICENSE) © Kirill Kovalev
+[MIT](./LICENSE) © Kirill K (https://github.com/agrrh)
