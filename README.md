@@ -71,3 +71,7 @@ The repository ships end-to-end tests for the controller, run against a local ki
 Have a look through existing [Issues](https://github.com/agrrh/kube-viktor/issues) and [Pull Requests](https://github.com/agrrh/kube-viktor/pulls) that you could help with. If you'd like to request a feature or report a bug, please [create a GitHub Issue](https://github.com/agrrh/kube-viktor/issues) using one of the templates provided.
 
 <!-- [See contribution guide →](https://github.com/agrrh/kube-viktor/blob/master/CONTRIBUTING.md) -->
+
+## License
+
+[MIT](./LICENSE) © Kirill Kovalev
